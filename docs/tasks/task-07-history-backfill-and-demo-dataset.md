@@ -88,13 +88,24 @@ the dataset description above (date, row counts, that it includes metrics).
 2. **No past expiry exists in `quote_snapshots`.** Only contracts listed today are in the chain; expired contracts are not listed, so their `insCode`s are unknown and cannot be backfilled. The backtest (task 8/9) is therefore model-priced until the daily snapshot has run past some expiries.
 3. History does not include today; today comes from the live snapshot.
 4. The collector refuses to collect outside market hours (409). Seeding the dev database off-hours required bypassing that guard locally; this was not committed.
-5. Underlying names from the market watch carry Arabic letters (for example `اتكاسا`); not changed here.
+5. Underlying names from the market watch carry Arabic letters (for example `اتكاسا`). Fixed since: see finding 6.
 
-6. **Symbols are spelled two ways in `quote_snapshots` (found 2026-11-26).** The backfill (and the collector) keep TSETMC's Arabic `ي`/`ك`; the live
-   snapshot normalizes to Persian letters. In the committed dataset 7 underlyings appear under two spellings and 214 contract symbols of the
-   2026-11-24 live snapshot match no row of `option_contracts`. Backfilled history and the live rows of those contracts do not join, which also affects the
-   backtest engine. Not fixed yet: one spelling must be chosen for the collector, the backfill and the snapshot, and stored rows migrated.
-   Fix this before regenerating the dataset.
+6. **Symbols were spelled two ways in `quote_snapshots` (found 2026-11-26, fixed 2026-11-28).** The backfill (and the collector) kept TSETMC's
+   Arabic `ي`/`ك`; the live snapshot normalized to Persian letters, so 7 underlyings appeared under two spellings and 214 contract symbols of the
+   2026-11-24 live snapshot matched no row of `option_contracts`. The fix:
+   - Persian `ی`/`ک` is the canonical form. The TSETMC client applies `datasource.NormalizeText` to every symbol and name while parsing, so the
+     collector, backfill and snapshot receive the same strings. Instrument codes and ISINs are not changed.
+   - Migration `000013_normalize_persian_letters` converts stored rows (idempotent, one transaction). Rows that collapse to one spelling are merged,
+     keeping the one with more data; it stops with an error, changing nothing, if they are not the same instrument. On this dataset:
+
+     | | before | after |
+     |---|---|---|
+     | distinct underlyings in `quote_snapshots` | 37 | 30 |
+     | distinct contracts in `quote_snapshots` | 2,010 | 1,818 |
+     | live rows of 2026-11-24 without an `option_contracts` row | 214 | 0 |
+     | `quote_snapshots` rows | 59,642 | 59,642 |
+
+     No two rows collided, so nothing was merged or deleted.
 
 ## Limits
 - Only contracts in today's chain, about 60 trading days each; illiquid or new contracts have few rows (1,746 of 1,818 contracts have any history).

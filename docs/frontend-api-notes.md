@@ -39,10 +39,10 @@ The backend now sends `prevClose` and `value` (watch rows and chain sides) and `
 2. `GET /market/options` includes **expired contracts** (124 of 1,818 on 2026-11-26), while `/market/expiries`, `/market/chain` and the symbol page list only active ones. The watch shows them with negative days left, and the expiry filter cannot select them.
 3. `daysToExpiry` on `/market/options` is the value stored with the metrics, not today's: after a day without collection it is stale (expired contracts keep "1 day left"). `/market/chain` computes it live.
 4. `priceGapPercent` is unbounded when the theoretical price is near 0 (up to about 2.8e275 seen). Sorting by it puts these first and the cell is hundreds of characters wide. It should be `null` below a minimum theoretical price.
-5. **Symbols are spelled two ways.** The collector and the history backfill store `underlyings` and `option_contracts` with Arabic `ي`/`ك` as TSETMC sends
-   them (7 of 30 underlyings, 214 contracts), while the daily snapshot normalizes to Persian letters. So `quote_snapshots` holds both spellings: the 7 underlyings
-   appear twice (their 2026-11-24 live rows do not join to `underlyings` or to their own history), which also splits data for the backtest.
-   `/market/underlyings/کاریس` (Persian letters) is a `404`. The app's search box accepts both. One spelling should be chosen and applied in the collector,
-   the backfill and the snapshot, and stored rows migrated.
+5. **Symbols spelled two ways: fixed.** TSETMC sends Arabic `ي`/`ك`, and only the daily snapshot converted them, so 7 underlyings and 214
+   contracts existed under two spellings. The canonical form is now Persian `ی`/`ک`: `internal/datasource` normalizes every symbol and name as it
+   is parsed, migration `000013_normalize_persian_letters` fixes stored rows, and the market endpoints normalize the `:symbol` and `?underlying=`
+   input, so either spelling works. The spelling workaround in the search box (`SearchableSelect.tsx`) is no longer needed for API data.
+   `GET /backtests?underlying=` is not normalized yet: send Persian letters.
 6. `quoteTs`, `lastUpdate` and `metricsTs` carry the server's local offset (`+01:00` here), not `+03:30` as in the contract's examples. They are valid RFC 3339 and displayed in Tehran time.
 7. `limit` is still accepted as a deprecated alias of `pageSize` (the contract says it is removed). Harmless.

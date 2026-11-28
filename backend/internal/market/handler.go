@@ -4,10 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"Finova/internal/datasource"
 )
 
 // Handler exposes the market module over HTTP.
@@ -95,7 +96,7 @@ func (h *Handler) listOptions(c *gin.Context) {
 }
 
 func (h *Handler) listExpiries(c *gin.Context) {
-	symbol := strings.TrimSpace(c.Query("underlying"))
+	symbol := datasource.NormalizeText(c.Query("underlying"))
 	var underlying *string
 	if symbol != "" {
 		exists, err := h.repo.UnderlyingExists(c.Request.Context(), symbol)
@@ -129,7 +130,7 @@ func (h *Handler) listUnderlyings(c *gin.Context) {
 
 // optionChain returns call/put pairs for an underlying and Gregorian expiry.
 func (h *Handler) optionChain(c *gin.Context) {
-	symbol := strings.TrimSpace(c.Query("underlying"))
+	symbol := datasource.NormalizeText(c.Query("underlying"))
 	if symbol == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "underlying is required"})
 		return
@@ -166,7 +167,7 @@ func (h *Handler) optionChain(c *gin.Context) {
 
 // symbolPage returns the underlying quote and its active options summary.
 func (h *Handler) symbolPage(c *gin.Context) {
-	symbol := strings.TrimSpace(c.Param("symbol"))
+	symbol := datasource.NormalizeText(c.Param("symbol"))
 	if symbol == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "symbol is required"})
 		return
