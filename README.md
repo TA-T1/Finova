@@ -63,8 +63,7 @@ over the Makefile default. The Docker database uses
 | `SNAPSHOT_RETRY_DELAY` | `5m` | Delay between snapshot attempts |
 
 Copying the example is enough for Docker. Replace `DATABASE_URL` when using a
-local PostgreSQL server. `backend/.env` is still tracked in this repository even
-though `.gitignore` also matches it.
+local PostgreSQL server. `backend/.env` is ignored by git.
 
 ## Offline demo
 
