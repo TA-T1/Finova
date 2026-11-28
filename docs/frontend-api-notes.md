@@ -13,8 +13,9 @@ for f in backend/migrations/*.up.sql; do docker compose exec -T db psql -U Finov
 cd backend && cp -n .env.example .env && go run ./cmd/backfill import testdata/demo && go run ./cmd/api
 cd frontend && cp -n .env.example .env.local && npm run dev       # .env.example sets VITE_USE_MOCK=false
 ```
-Without an env file the app still starts on mock data. The demo dataset has no calculated metrics yet, so IV, Greeks, theoretical price,
-break-even, leverage and moneyness show a dash; it also has no previous close, so the "% change" column shows a dash.
+Without an env file the app still starts on mock data. The demo dataset includes calculated metrics for the contracts that were active on
+2026-11-29; expired contracts show a dash for IV, Greeks, theoretical price, break-even, leverage and moneyness. It has no previous close for
+option quotes, so the "% change" column shows a dash.
 
 | Page | Route | Endpoints |
 |---|---|---|
