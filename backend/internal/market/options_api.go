@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"Finova/internal/datasource"
 )
 
 type OptionListQuery struct {
@@ -124,7 +126,7 @@ type MarketChainOption struct {
 
 func ParseOptionListQuery(values url.Values) (OptionListQuery, error) {
 	q := OptionListQuery{
-		UnderlyingSymbol: strings.TrimSpace(values.Get("underlying")),
+		UnderlyingSymbol: datasource.NormalizeText(values.Get("underlying")),
 		UnderlyingKind:   strings.TrimSpace(values.Get("underlyingKind")),
 		OptionType:       strings.TrimSpace(values.Get("type")),
 		Sort:             strings.TrimSpace(values.Get("sort")),

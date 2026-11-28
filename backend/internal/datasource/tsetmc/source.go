@@ -149,7 +149,7 @@ func (c *Client) OptionMarketWatch(ctx context.Context) ([]datasource.OptionRow,
 	for _, r := range resp.Rows {
 		row := datasource.OptionRow{
 			UnderlyingInsCode:   strings.TrimSpace(r.UAInsCode),
-			UnderlyingSymbol:    strings.TrimSpace(r.UASymbol),
+			UnderlyingSymbol:    datasource.NormalizeText(r.UASymbol),
 			UnderlyingLast:      int64(r.UALast),
 			UnderlyingClose:     int64(r.UAClosing),
 			UnderlyingYesterday: int64(r.UAYesterday),
@@ -162,8 +162,8 @@ func (c *Client) OptionMarketWatch(ctx context.Context) ([]datasource.OptionRow,
 		if code := strings.TrimSpace(r.CInsCode); code != "" {
 			row.Call = &datasource.OptionLeg{
 				InsCode:      code,
-				Symbol:       strings.TrimSpace(r.CSymbol),
-				Name:         strings.TrimSpace(r.CName),
+				Symbol:       datasource.NormalizeText(r.CSymbol),
+				Name:         datasource.NormalizeText(r.CName),
 				Type:         datasource.Call,
 				Last:         int64(r.CLast),
 				Close:        int64(r.CClosing),
@@ -180,8 +180,8 @@ func (c *Client) OptionMarketWatch(ctx context.Context) ([]datasource.OptionRow,
 		if code := strings.TrimSpace(r.PInsCode); code != "" {
 			row.Put = &datasource.OptionLeg{
 				InsCode:      code,
-				Symbol:       strings.TrimSpace(r.PSymbol),
-				Name:         strings.TrimSpace(r.PName),
+				Symbol:       datasource.NormalizeText(r.PSymbol),
+				Name:         datasource.NormalizeText(r.PName),
 				Type:         datasource.Put,
 				Last:         int64(r.PLast),
 				Close:        int64(r.PClosing),
@@ -288,12 +288,12 @@ func (c *Client) InstrumentInfo(ctx context.Context, insCode string) (*datasourc
 	}
 	return &datasource.InstrumentInfo{
 		InsCode:      code,
-		Symbol:       strings.TrimSpace(ii.Symbol),
-		Name:         strings.TrimSpace(ii.Name),
+		Symbol:       datasource.NormalizeText(ii.Symbol),
+		Name:         datasource.NormalizeText(ii.Name),
 		ISIN:         strings.TrimSpace(ii.ISIN),
 		ContractSize: int(ii.ContractSize),
 		SectorCode:   strings.TrimSpace(ii.Sector.CSecVal),
-		SectorName:   strings.TrimSpace(ii.Sector.LSecVal),
+		SectorName:   datasource.NormalizeText(ii.Sector.LSecVal),
 	}, nil
 }
 

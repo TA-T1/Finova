@@ -187,7 +187,9 @@ The chain endpoint itself lacks `LastTradeTime`, underlying `Volume` and underly
 
 Behaviour:
 - **Normalization:** Arabic `ي`/`ك` become `ی`/`ک`, Persian and Arabic digits become ASCII,
-  and zero-width characters and surrounding whitespace are removed.
+  and zero-width characters and surrounding whitespace are removed. This applies to every symbol and name the
+  client parses (`FetchMarket`, `OptionMarketWatch`, `InstrumentInfo`), not to instrument codes or ISINs.
+  Rows stored before this are converted by migration `000013_normalize_persian_letters`.
 - **Dates:** `Expiry` is a Gregorian date at 00:00 `Asia/Tehran`. Jalali dates are converted with `go-persian-calendar`.
 - **Missing values:** a missing, `null` or empty number is `0`.
 - **Bad rows:** a malformed row is skipped with a `slog` warning.

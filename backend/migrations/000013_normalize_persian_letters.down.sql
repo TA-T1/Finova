@@ -1,0 +1,2 @@
+-- No-op on purpose: the original Arabic spelling cannot be restored (merged rows
+-- no longer say which spelling they had) and nothing needs it.

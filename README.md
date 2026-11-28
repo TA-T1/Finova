@@ -86,6 +86,11 @@ cd backend
 make migrate-one FILE=migrations/000012_backtest_run_details.up.sql
 ```
 
+A database filled before migration `000013` still holds two spellings of some
+symbols. Fix it with
+`make migrate-one FILE=migrations/000013_normalize_persian_letters.up.sql`
+(safe to run more than once).
+
 `make demo-load` imports `testdata/demo` and recomputes offline option metrics.
 The API is then available at `http://localhost:8080` (or `APP_PORT`).
 

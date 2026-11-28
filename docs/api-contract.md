@@ -12,6 +12,8 @@ a decision.
 ## Conventions
 
 - Base path `/api/v1`. JSON in and out, UTF-8, Persian text as is.
+- Symbols and names are stored with Persian `ی`/`ک`. The market endpoints accept a
+  `:symbol` or `underlying` written with either Persian or Arabic letters.
 - Field names are camelCase. Fields are never omitted: an unknown value is `null`.
 - **Exchange prices** (`lastPrice`, `strikePrice`, `bestBid`, ...) are integers in Rials.
 - **Calculated values** (`marketPrice`, `timeValue`, `delta`, ...) are numbers, per
