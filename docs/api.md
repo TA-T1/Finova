@@ -328,12 +328,12 @@ go run ./cmd/backfill save-market file.json   # one live MarketSnapshot, loadabl
 ```
 
 The dataset has `underlyings`, `underlying_daily_prices`, `option_contracts`, the newest `option_quotes` and `option_metrics` rows per contract, the newest
-`underlying_quotes` row per underlying, and `quote_snapshots`. `option_metrics.csv.gz` is optional on import (the committed copy does not have it yet, see
-`docs/tasks/task-07-history-backfill-and-demo-dataset.md`). `import` refuses a database whose market tables are not empty, unless
+`underlying_quotes` row per underlying, and `quote_snapshots`. `option_metrics.csv.gz` is optional on import (older datasets lack it). `import` refuses a database whose market tables are not empty, unless
 `-replace` is given (it then runs `TRUNCATE ... RESTART IDENTITY CASCADE` on these tables, which also empties tables that reference them).
 It is one transaction, and the id sequences are moved past the loaded ids.
 
-The committed copy is in `backend/testdata/demo/`, taken on 2026-11-24 after the market closed (1,818 contracts, 30 underlyings):
+The committed copy is in `backend/testdata/demo/`, market data of 2026-11-24 after the close, with metrics (1,818 contracts, 30 underlyings; row counts in
+`docs/tasks/task-07-history-backfill-and-demo-dataset.md`):
 `quote_snapshots` has 59,642 rows from 2026-07-29 to 2026-11-24 (history for all current contracts, plus a live snapshot of 2026-11-24 with bid/ask/open interest);
 `underlying_daily_prices` holds the **back-adjusted** three-year series of `data-pipeline/output/underlyings_daily.csv` (rounded to whole rials),
 not the raw series, because raw prices have jumps at capital increases that would show up as volatility in HV20. Load it with:

@@ -40,42 +40,32 @@ backfill save-market <file.json>    save one live MarketSnapshot (loadable with 
 - `datasource.DailyPrice` gained `TradeCount`; the TSETMC client reads `zTotTran` into it.
 - `docs/api.md`: new section "History backfill and demo dataset".
 
-### The committed demo dataset: `backend/testdata/demo/` (1.1 MB)
-Taken 2026-11-24 after the close:
-- 1,818 contracts, 30 underlyings.
-- `quote_snapshots`: 59,642 rows, 2026-07-29 to 2026-11-24: history for all current contracts (57,824 rows, 0 failed contracts) plus a real live snapshot of 2026-11-24 (1,818 rows, with bid/ask/open interest) taken with `snapshot run`.
-- `underlying_daily_prices`: 19,009 rows, 2023-11-08 to 2026-11-24. This is the **back-adjusted** three-year series from `data-pipeline/output/underlyings_daily.csv` (rounded to whole rials), with raw prices only after that file's last date (2026-11-07). Three underlyings that are not in that file (`سامان`, `دوايكس`, `اتكاسا`) have **raw** prices throughout (728, 386 and 185 rows). Reason below.
-- newest option and underlying quotes.
+### The committed demo dataset: `backend/testdata/demo/` (1.3 MB)
+Market data taken **2026-11-24** after the close; regenerated **2026-11-29** (Tehran) with metrics and one spelling. The market was closed then, so the quotes were not refreshed.
 
-Load into a migrated database:
+| Table | Rows |
+|---|---|
+| `underlyings` | 30 |
+| `underlying_daily_prices` | 19,009 (2023-11-08 to 2026-11-24) |
+| `option_contracts` | 1,818 |
+| `option_quotes` | 1,818 (newest per contract) |
+| `option_metrics` | 1,694 (newest per contract; the 124 contracts that had expired by 2026-11-29 have none) |
+| `underlying_quotes` | 30 (newest per underlying) |
+| `quote_snapshots` | 59,642 (2026-07-29 to 2026-11-24: 57,824 history rows and the 1,818 live rows of 2026-11-24) |
+
+- **Spelling:** every symbol and name uses Persian `ی`/`ک`, and every snapshot row matches a row of `option_contracts` and `underlyings`.
+- **Metrics:** calculated by `go run ./cmd/metrics recompute` from the stored quotes (`ts` = the quote's time). Of the 559 active contracts that traded, all have `marketPrice` and `delta`, and 528 have `impliedVolatility` (the rest are priced outside the no-arbitrage bounds). 46 implied volatilities fall outside 0.05 to 3 (36 on contracts that did not trade, priced near 1 rial; 10 high ones, 5 of them on traded contracts).
+- `underlying_daily_prices` is the **back-adjusted** three-year series from `data-pipeline/output/underlyings_daily.csv` (rounded to whole rials), with raw prices only after that file's last date (2026-11-07). Three underlyings that are not in that file (`سامان`, `دوایکس`, `اتکاسا`) have **raw** prices throughout (728, 386 and 185 rows). Reason below.
+- `option_quotes.prev_close` is empty: these quotes were stored before that column existed.
+
+Load into an empty database:
 ```bash
-for f in backend/migrations/*.up.sql; do psql "$DATABASE_URL" -f "$f"; done
-cd backend && go run ./cmd/backfill import testdata/demo
+cd backend
+make db migrate demo-load run
 ```
+`demo-load` imports the files and runs `recompute` again. That rewrites the metric rows of the contracts that are still active on the day it runs; the others keep the imported ones.
 
-## Still to do: regenerate the dataset with metrics
-
-**The committed dataset has no `option_metrics.csv.gz`** (checked 2026-11-26). The code exports and imports it, but the data was not regenerated:
-there is no command that recalculates metrics from stored quotes (`cmd/metrics` does not exist), and the market was closed (a Thursday), so a
-live collection was refused. Until it is regenerated, a database loaded from the dataset returns `null` for `impliedVolatility`, `delta`,
-`marketPrice` and every other calculated field.
-
-Option A, once a recompute command exists (preferred; it keeps the quotes of the committed dataset):
-
-1. Apply the migrations to an empty database, then `cd backend && go run ./cmd/backfill import testdata/demo`.
-2. Run the recompute command.
-3. `rm -rf testdata/demo && go run ./cmd/backfill export testdata/demo`.
-
-Option B, during market hours (Saturday to Wednesday, 09:00 to 12:30 Tehran):
-
-1. Apply the migrations to an empty database and import the dataset as above.
-2. Start the API (`go run ./cmd/api`) and run one collection: `curl -XPOST localhost:8080/api/v1/market/collect/options`. The reply's `metrics` count must be above 0.
-3. `go run ./cmd/snapshot run`, so today's snapshot has bid, ask and open interest. (Run it close to the end of the session; the 13:00 run is the final one.)
-4. `rm -rf testdata/demo && go run ./cmd/backfill export testdata/demo`.
-
-Then check that `ls testdata/demo/option_metrics.csv.gz` exists, that `go test ./internal/demodata` passes with `TEST_DATABASE_URL` set, that
-`GET /api/v1/market/options?sort=value&order=desc` shows non-null `impliedVolatility`, `delta` and `marketPrice` for liquid contracts, and update
-the dataset description above (date, row counts, that it includes metrics).
+To regenerate it: import it into an empty migrated database, collect new data if the market is open (`POST /api/v1/market/collect/options`, then `go run ./cmd/snapshot run`), run `go run ./cmd/metrics recompute`, then `rm -rf testdata/demo && go run ./cmd/backfill export testdata/demo`.
 
 ## Tests
 - `internal/backfill`: rows from history by hand (prices, identity, bid/ask/OI zero, underlying price), today and after-expiry rows dropped, underlying falls back to settlement price, missing underlying history gives NULL price, a failed contract is counted and skipped, `WithLimit`, underlying history fetched once, empty chain is an error.
