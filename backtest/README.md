@@ -14,6 +14,12 @@ python -m finova_backtest run --data-dir ../backend/testdata/demo --underlying Ø
 python -m pytest            # 30 tests, no database needed
 ```
 
+## Runs for the demo (task 9)
+
+`python -m finova_backtest save-runs --db <url>` runs every template on the main underlyings and stores them
+in `backtest_runs` (`--dry-run` only prints them). See `docs/tasks/task-09-backtest-runs.md`, including what
+the numbers can and cannot be used for.
+
 ## The rule
 
 | Field | Default | Meaning |
