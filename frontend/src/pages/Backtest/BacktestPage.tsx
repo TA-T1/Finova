@@ -153,10 +153,21 @@ export default function BacktestPage() {
 			return next;
 		}, { replace: true });
 
-	const options = useMemo(
-		() => (underlyings.data?.items ?? []).map((u) => ({ value: u.symbol, label: u.symbol, hint: u.name ?? undefined })),
-		[underlyings.data],
-	);
+	// A fresh live database can hold saved backtests before its live market
+	// collector has populated `underlyings`. Include symbols from those saved
+	// runs so the Backtests page remains usable in that bootstrap state.
+	const options = useMemo(() => {
+		const bySymbol = new Map<string, { value: string; label: string; hint?: string }>();
+		for (const u of underlyings.data?.items ?? []) {
+			bySymbol.set(u.symbol, { value: u.symbol, label: u.symbol, hint: u.name ?? undefined });
+		}
+		for (const r of runs.data?.items ?? []) {
+			if (r.underlying && !bySymbol.has(r.underlying)) {
+				bySymbol.set(r.underlying, { value: r.underlying, label: r.underlying });
+			}
+		}
+		return [...bySymbol.values()].sort((a, b) => a.label.localeCompare(b.label, "fa"));
+	}, [underlyings.data, runs.data]);
 	const tpl = templates.data?.items.find((t) => t.id === template);
 
 	let body;

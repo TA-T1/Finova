@@ -6,3 +6,7 @@
 *.out
 .idea/
 .vscode/
+backtest/.venv/
+backtest/published-runs/
+backtest/run-*.json
+backtest/showcase-*.json
