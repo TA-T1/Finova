@@ -1,7 +1,5 @@
 # Finova Analytical Report: Option Strategy Backtests
 
-Nov 26, 2026 · @ehsan
-
 ## 1. Summary
 
 This report measures nine option strategy templates on 24 underlyings of the Iranian market. It uses the backtest engine (task 8), the option history and demo dataset (task 7), the three-year underlying data (EDA) and the feature table (features task). It is the written output of task 10.
@@ -229,16 +227,5 @@ Trades opened after a rising month do better for bullish strategies and worse fo
 9. **Data quality.** The same stock exists under two spellings in the option data; six underlyings with short history were not used; the underlying prices are back-adjusted with information about later events, which does not change ratios and returns but does change price levels.
 10. **Task 9 results were not in the repository.** The runs here were made with the task 8 engine on the task 7 dataset, with the settings written in the Method section. They can be replaced by the stored `backtest_runs` rows once task 9 is merged.
 
-## 10. Recommendations and next steps
-
-1. **Do not present a profit figure from the baseline.** Present the strategy comparison and the sensitivity to the option price level (sections 4 and 7). If one number is needed for the demo, use the 1.5 times HV20 scenario and say that it is model-priced.
-2. **Price the backtest at market level.** Add a volatility input to the engine (a multiplier on HV20, or the implied volatility observed in `quote_snapshots`, ideally by strike and expiry) so that model prices follow the market. This changes the sign of five of the nine strategies.
-3. **Switch to real prices as soon as expiries exist.** The daily snapshot is running and the first contracts expire on 2026-11-25. After four to eight weekly expiries, run `--expiries observed` and compare with the model-priced result. Put the model-priced and the real-priced result side by side in the results page (tasks 11 and 18).
-4. **Fix the measures before storing runs (task 9).** Store the median and a limited mean next to `total_return`, store the pricing scenario in `params`, and keep `model_priced_share`.
-5. **Normalise symbol names** (Arabic and Persian letters) in the collector and the database, so option history and price history join without a workaround.
-6. **Test two entry filters from the features table on real prices:** HV rank (120 days) below 33 for strategies that buy volatility, and the sign of the 20-day return for directional strategies.
-7. **Replace placeholders:** the broker's fee tariff, and the settlement rule if the exchange's averaging is known.
-
 **Reproduce.** The folder `analytical-report/` of the repository contains the scripts and every table behind the numbers: `run_backtests.py` (all strategies on all underlyings and six pricing and rule scenarios, about a minute), `analyze.py` (tables and charts), `make_tables.py` (text tables) and the CSV files in `outputs/`. All inputs are in the repository on `main`: the engine `backtest/` (task 8), the demo dataset `backend/testdata/demo/` (task 7), the adjusted price file `data-pipeline/output/underlyings_daily.csv` and the feature table `EDA/outputs/features/features.parquet` (features task). The folder was rerun from a clean clone of `main` and gave identical tables.
 
-**Sources:** project repository `TA-T1/Finova` (task documents `docs/tasks/task-07-*` and `task-08-*`, `docs/strategy-backtest.md`, `backtest/README.md`); the EDA outputs and the feature table of this project.
