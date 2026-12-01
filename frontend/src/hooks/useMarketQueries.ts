@@ -61,22 +61,22 @@ export function useExpiries(underlying?: string) {
 }
 
 /** The symbol page data: price, expiries, open interest, max pain. */
-export function useSymbol(symbol: string | undefined, mock = USE_MOCK) {
+export function useSymbol(symbol: string | undefined, mock = USE_MOCK, refresh = true) {
 	return useQuery({
 		queryKey: ["symbol", symbol, mock],
 		queryFn: () => getSymbol(symbol!, mock),
 		enabled: !!symbol,
-		...live,
+		...(refresh ? live : { refetchInterval: false, refetchOnWindowFocus: false }),
 	});
 }
 
-export function useChain(symbol: string | undefined, expiry: string | undefined, mock = USE_MOCK) {
+export function useChain(symbol: string | undefined, expiry: string | undefined, mock = USE_MOCK, refresh = true) {
 	return useQuery({
 		queryKey: ["chain", symbol, expiry, mock],
 		queryFn: () => getChain(symbol!, expiry!, mock),
 		enabled: !!symbol && !!expiry,
 		placeholderData: keepPreviousData,
-		...live,
+		...(refresh ? live : { refetchInterval: false, refetchOnWindowFocus: false }),
 	});
 }
 

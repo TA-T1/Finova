@@ -66,6 +66,119 @@ over the Makefile default. The Docker database uses
 Copying the example is enough for Docker. Replace `DATABASE_URL` when using a
 local PostgreSQL server. `backend/.env` is ignored by git.
 
+To discard the Docker database and all of its data, then start an empty one:
+
+```bash
+cd backend
+make db-reset
+make migrate
+```
+
+`make db-reset` is destructive and applies only to the Docker Compose database;
+it does not delete an external PostgreSQL database named by `DATABASE_URL`.
+
+For a new live database, fetch the available daily history of every option that
+is listed now (typically up to about 60 days, so it covers a 30-day setup):
+
+```bash
+cd backend
+make backfill-history
+```
+
+This contacts TSETMC and can take about 15 minutes. It can only retrieve
+history for contracts that are currently listed; it cannot recreate quotes for
+already expired contracts. Keep the daily snapshot daemon running afterwards to
+build genuine expiry-to-expiry history.
+
+To keep a reusable local copy of collected market data, export the database to
+gzip-compressed CSVs in a directory you choose:
+
+```bash
+cd backend
+make data-export DIR=../market-data-2026-11-30
+```
+
+After resetting or moving to another machine, create/migrate an empty database
+and restore that copy:
+
+```bash
+cd backend
+make db-reset
+make migrate
+make data-import DIR=../market-data-2026-11-30
+```
+
+`data-import` refuses to run when its market tables are non-empty, so it cannot
+silently overwrite collected data.
+
+### Strategy backtest commands
+
+The backend Makefile wraps the Python engine with sensible defaults. First
+create its project-local Python environment (one time):
+
+```bash
+cd backend
+make backtest-setup
+```
+
+List the available templates:
+
+```bash
+cd backend
+make backtest-templates
+```
+
+For the recommended presentation run, simulate a strategy using three years of
+adjusted underlying prices, synthetic weekly expiries, and Black-Scholes/HV20
+option pricing:
+
+```bash
+cd backend
+make backtest-weekly
+```
+
+It writes `backtest/run-weekly.json`. Override its defaults as needed:
+
+```bash
+make backtest-weekly BACKTEST_UNDERLYING=وبملت BACKTEST_TEMPLATE=long-straddle BACKTEST_ENTRY_DAYS=21
+```
+
+To make one generated run available through the Go API and frontend, generate
+and persist it together:
+
+```bash
+make backtest-publish-weekly BACKTEST_TEMPLATE=long-straddle
+```
+
+For a presentation, publish all nine templates for the selected underlying:
+
+```bash
+make backtest-publish-showcase BACKTEST_UNDERLYING=خودرو
+```
+
+To generate and publish every template for every underlying known to the
+database, use the batch command. It can take several minutes and writes its
+JSON artifacts under `backtest/published-runs/`:
+
+```bash
+make backtest-publish-all
+```
+
+These commands write each engine result to JSON, insert it into
+`backtest_runs`, and the existing `GET /api/v1/backtests` API serves it. Set
+`VITE_USE_MOCK=false` and `VITE_BACKTEST_API=true` in `frontend/.env.local`,
+then restart Vite to show the stored results on `/backtests`.
+
+After the application has captured options through an actual expiry, use
+snapshot-only observed-expiry pricing:
+
+```bash
+make backtest-observed
+```
+
+`backtest-weekly` and `backtest-observed` write JSON only. The
+`backtest-publish-*` commands explicitly persist the generated result.
+
 ## Offline demo
 
 Start the Docker database only if needed:

@@ -5,9 +5,9 @@ import { EmptyState, ErrorState, StaleBanner, TableSkeleton } from "@/components
 import NumberCell from "@/components/Custom/NumberCell";
 import RefreshIndicator from "@/components/Custom/RefreshIndicator";
 import SearchableSelect from "@/components/Custom/SearchableSelect";
-import { REFRESH_MS, useChain, useSymbol, useUnderlyings } from "@/hooks/useMarketQueries";
+import { REFRESH_MS, useChain, useMarketStatus, useSymbol, useUnderlyings } from "@/hooks/useMarketQueries";
 import { getErrorMessage } from "@/services/marketService";
-import { daysLeft, formatInt, formatJalaliLong, ymd } from "@/utils/format";
+import { daysLeft, formatInt, formatJalaliLong, formatTime, ymd } from "@/utils/format";
 import ChainTable from "./ChainTable";
 
 /** The soonest expiry that has not passed; if all have passed, the first. */
@@ -39,6 +39,11 @@ export default function ChainPage() {
 	);
 
 	const underlyings = useUnderlyings();
+	const status = useMarketStatus();
+	// The API continues serving its latest persisted quotes after close. Stop
+	// polling only once it explicitly confirms the market is closed; an unknown
+	// status must not prevent the page from refreshing.
+	const refreshQuotes = status.data?.marketOpen !== false;
 
 	// No symbol in the URL: use the first underlying.
 	const symbol = symbolParam ?? underlyings.data?.items[0]?.symbol;
@@ -46,7 +51,7 @@ export default function ChainPage() {
 		if (!symbolParam && symbol) setQuery({ symbol }, true);
 	}, [symbolParam, symbol, setQuery]);
 
-	const detail = useSymbol(symbol);
+	const detail = useSymbol(symbol, undefined, refreshQuotes);
 	const expiryDates = detail.data?.expiries.map((e) => e.expiryDate);
 
 	// No expiry, or one this underlying does not have: use the nearest.
@@ -59,7 +64,7 @@ export default function ChainPage() {
 		}
 	}, [symbol, expiryParam, expiryDates, setQuery]);
 
-	const chain = useChain(symbol, expiry);
+	const chain = useChain(symbol, expiry, undefined, refreshQuotes);
 
 	const options = useMemo(
 		() => (underlyings.data?.items ?? []).map((u) => ({ value: u.symbol, label: u.symbol, hint: u.name ?? undefined })),
@@ -111,7 +116,7 @@ export default function ChainPage() {
 					updatedAt={Math.max(detail.dataUpdatedAt, chain.dataUpdatedAt)}
 					isFetching={detail.isFetching || chain.isFetching}
 					onRefresh={refetchAll}
-					intervalMs={REFRESH_MS}
+					intervalMs={refreshQuotes ? REFRESH_MS : 0}
 				/>
 			</header>
 
@@ -168,6 +173,12 @@ export default function ChainPage() {
 			</section>
 
 			<section aria-label="جدول زنجیره" className="relative overflow-hidden rounded-lg border border-neutral-200 bg-white">
+				{status.data && !status.data.marketOpen && (
+					<div role="status" className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+						بازار بسته است؛ آخرین قیمت‌های ثبت‌شده نمایش داده می‌شوند.
+						{status.data.lastUpdate && <span className="ms-1 tabular-nums">آخرین به‌روزرسانی {formatTime(Date.parse(status.data.lastUpdate))}</span>}
+					</div>
+				)}
 				{(detail.isFetching || chain.isFetching) && strikes && (
 					<div className="absolute inset-x-0 top-0 z-40 h-0.5 animate-pulse bg-sky-500" aria-hidden />
 				)}
