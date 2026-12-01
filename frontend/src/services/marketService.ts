@@ -38,9 +38,9 @@ const MARKET = `${API}/market`;
 
 const mocks = () => import("@/mocks/mockApi"); // its own chunk; unused when real
 
-// The strategy and backtest endpoints do not exist in the backend yet, so those two pages stay on
-// mock data (market lists included, so that ids and symbols match) until switched on here.
-export const STRATEGY_MOCK: boolean = USE_MOCK || import.meta.env.VITE_STRATEGY_API !== "true";
+// Strategies now share the same source as the market data. This matters because
+// strategy legs contain live contract and underlying IDs from the market endpoints.
+export const STRATEGY_MOCK: boolean = USE_MOCK;
 export const BACKTEST_MOCK: boolean = USE_MOCK || import.meta.env.VITE_BACKTEST_API !== "true";
 
 /** The server sends `items: null` instead of `[]` for an empty underlyings list. */
