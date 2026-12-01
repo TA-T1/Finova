@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"Finova/internal/datasource"
 )
 
 type Repository struct {
@@ -132,7 +134,7 @@ func (r *Repository) List(ctx context.Context, query ListQuery) ([]Summary, erro
 			TradeCount:       tradeCount,
 			AvgPnl:           floatValue(metrics["avg_pnl"]),
 			ModelPricedShare: floatValue(metrics["model_priced_share"]),
-			CreatedAt:        row.CreatedAt,
+			CreatedAt:        row.CreatedAt.In(datasource.Tehran),
 		})
 	}
 	return items, rows.Err()
@@ -160,6 +162,15 @@ func (r *Repository) Get(ctx context.Context, id int) (*Detail, error) {
 	trades, _ := decodeArray(row.Trades)
 	skipped, _ := decodeArray(row.Skipped)
 	equityCurve, _ := decodeArray(row.EquityCurve)
+	if trades == nil {
+		trades = []any{}
+	}
+	if skipped == nil {
+		skipped = []any{}
+	}
+	if equityCurve == nil {
+		equityCurve = []any{}
+	}
 	tradeCount := 0
 	if value, ok := numberValue(metrics["trades"]); ok {
 		tradeCount = int(value)
@@ -175,7 +186,7 @@ func (r *Repository) Get(ctx context.Context, id int) (*Detail, error) {
 			TradeCount:       tradeCount,
 			AvgPnl:           floatValue(metrics["avg_pnl"]),
 			ModelPricedShare: floatValue(metrics["model_priced_share"]),
-			CreatedAt:        row.CreatedAt,
+			CreatedAt:        row.CreatedAt.In(datasource.Tehran),
 		},
 		Params:      CamelCaseKeys(params).(map[string]any),
 		Trades:      CamelCaseKeys(trades).([]any),

@@ -3,8 +3,8 @@
 The pages follow `docs/api-contract.md`; backtests follow `docs/strategy-backtest.md` (a proposal from the backtest engine).
 
 **Real API (checked 2026-11-26 against `main` and the demo dataset):** the market watch, option chain and symbol pages work with `VITE_USE_MOCK=false`.
-**Still on mock data:** the strategy builder and the backtest page, because the backend has no `/strategies/*` or `/backtests` endpoints. They stay on mock
-data (market lists included) until `VITE_STRATEGY_API=true` / `VITE_BACKTEST_API=true`; the real branch of those two has never run.
+**Strategy API:** the backend now implements `/strategies/templates`, `/strategies/build` and `/strategies/analyze`. The real database/demo-chain path still needs verification in an environment with PostgreSQL and `TEST_DATABASE_URL`.
+**Backtest page:** it continues to use the existing `/backtests` read API and its configured mock/real switch.
 
 ### Running against the real backend
 ```bash
@@ -26,8 +26,16 @@ option quotes, so the "% change" column shows a dash.
 | Backtest results | `/backtests?underlying=&template=` | `GET /backtests`, `GET /backtests/:id` |
 
 ## Resolved gaps
-The backend now sends `prevClose` and `value` (watch rows and chain sides) and `contractId` (chain sides), and sorts by `bestBid`, `value`,
-`moneyness` and `breakEven`. The pages use all of them.
+
+- **Strategy API (B1):** `GET /strategies/templates`, `POST /strategies/build` and `POST /strategies/analyze` are implemented against the nine B3-signed-off templates. Database/demo verification remains environment-dependent.
+- **Empty collections and underlying kind (B2-4):** Market and Backtest list responses emit empty arrays (`[]`), and an explicitly supplied unknown or empty `kind` returns `400`.
+- **Expired options (B2-2):** `/market/options` excludes expired contracts by default; `includeExpired=true` is the explicit opt-in.
+- **Dynamic days left (B2-3):** `/market/options.daysToExpiry` uses the contract expiry and current Tehran date, not the age of metrics.
+- **Tiny theoretical prices (B2-1):** both `priceGap` and `priceGapPercent` are `null` when the theoretical-price denominator is below the minimum threshold.
+- **Timestamp timezone (B2-5):** API timestamps are serialized in `Asia/Tehran`; the represented instant is unchanged.
+- **`limit` alias (B2-6):** the alias remains accepted because the signed-off `docs/api-contract.md` explicitly documents it; `pageSize` takes precedence. This is a documentation/contract resolution, not alias removal.
+- **Existing quote fields:** the backend also sends `prevClose` and `value` (watch rows and chain sides), includes `contractId` on chain sides, and sorts by `bestBid`, `value`, `moneyness` and `breakEven`.
+- **Symbol spelling:** Arabic/Persian `ي`/`ك` variants normalize to the canonical Persian form; the existing migration fixes stored rows as well.
 
 ## Open points
 1. **Underlying leg id.** An underlying leg needs `underlyingId`; the symbol page has none, so the builder takes it from `/market/underlyings`.
@@ -35,15 +43,3 @@ The backend now sends `prevClose` and `value` (watch rows and chain sides) and `
 3. **Backtests.** `docs/api-contract.md` section 3 says there is no strategy backtest. The page uses the shape in `docs/strategy-backtest.md`.
 4. **Chain with no contracts** is a `404`, so the chain page shows its error state, not the empty state.
 
-## Backend issues to report (not worked around unless said)
-1. `GET /market/underlyings` sends `"items": null` instead of `[]` when the list is empty (for example `?kind=` with an unknown value, which is also accepted instead of a `400`). The API layer turns it into `[]`.
-2. `GET /market/options` includes **expired contracts** (124 of 1,818 on 2026-11-26), while `/market/expiries`, `/market/chain` and the symbol page list only active ones. The watch shows them with negative days left, and the expiry filter cannot select them.
-3. `daysToExpiry` on `/market/options` is the value stored with the metrics, not today's: after a day without collection it is stale (expired contracts keep "1 day left"). `/market/chain` computes it live.
-4. `priceGapPercent` is unbounded when the theoretical price is near 0 (up to about 2.8e275 seen). Sorting by it puts these first and the cell is hundreds of characters wide. It should be `null` below a minimum theoretical price.
-5. **Symbols spelled two ways: fixed.** TSETMC sends Arabic `ي`/`ك`, and only the daily snapshot converted them, so 7 underlyings and 214
-   contracts existed under two spellings. The canonical form is now Persian `ی`/`ک`: `internal/datasource` normalizes every symbol and name as it
-   is parsed, migration `000013_normalize_persian_letters` fixes stored rows, and the market endpoints normalize the `:symbol` and `?underlying=`
-   input, so either spelling works. The spelling workaround in the search box (`SearchableSelect.tsx`) is no longer needed for API data.
-   `GET /backtests?underlying=` is not normalized yet: send Persian letters.
-6. `quoteTs`, `lastUpdate` and `metricsTs` carry the server's local offset (`+01:00` here), not `+03:30` as in the contract's examples. They are valid RFC 3339 and displayed in Tehran time.
-7. `limit` is still accepted as a deprecated alias of `pageSize` (the contract says it is removed). Harmless.

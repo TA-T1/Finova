@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"Finova/internal/strategy"
 )
 
 func TestCORSAllowsConfiguredOriginsAndPreflight(t *testing.T) {
@@ -35,5 +37,17 @@ func TestCORSDoesNotAllowUnconfiguredOrigin(t *testing.T) {
 
 	if got := recorder.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("unconfigured origin received allow-origin %q", got)
+	}
+}
+
+func TestRouterMountsStrategyEndpoints(t *testing.T) {
+	router := NewRouter(nil, nil, nil, strategy.NewHandler(nil))
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/strategies/templates", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("strategy templates status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	if got := recorder.Body.String(); got == "" {
+		t.Fatal("strategy templates response is empty")
 	}
 }

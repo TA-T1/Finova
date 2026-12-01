@@ -28,7 +28,7 @@ type MetricInput struct {
 	Expiry       time.Time
 	Spot         float64
 	// TS is the quote timestamp, or an explicit timestamp override.
-	TS           time.Time
+	TS time.Time
 
 	// Option prices as reported by the source; 0 means missing.
 	Last  float64
@@ -206,14 +206,15 @@ func computeMetrics(in metricInput, ts time.Time, rate float64) (OptionMetrics, 
 		}
 	}
 
-	// Theoretical price: Black-Scholes at HV20.
+	// Theoretical price: Black-Scholes at HV20. Relative gaps against an
+	// almost-zero theoretical price are economically meaningless and can
+	// overflow to enormous ratios. Keep the theoretical value, but suppress
+	// both gap fields unless the denominator clears the shared threshold.
 	if ev.HasTheoreticalPrice {
 		m.TheoreticalPrice = finite(ev.TheoreticalPrice)
-		if price > 0 {
+		if price > 0 && meaningfulPriceGapBase(ev.TheoreticalPrice, price) {
 			m.PriceGap = finite(ev.PriceGap)
-			if ev.TheoreticalPrice > 0 {
-				m.PriceGapPercent = finite(ev.PriceGapPercent)
-			}
+			m.PriceGapPercent = finite(ev.PriceGapPercent)
 		}
 	}
 	return m, nil
@@ -233,4 +234,24 @@ func positive(v float64) *float64 {
 		return nil
 	}
 	return &v
+}
+
+const (
+	minimumTheoreticalPriceRial   = 1.0
+	minimumTheoreticalMarketRatio = 0.01
+)
+
+// meaningfulPriceGapBase centralizes the denominator guard used by both
+// priceGap and priceGapPercent. A comparison is suppressed below 1 Rial or
+// below 1% of the observed market premium.
+func meaningfulPriceGapBase(theoreticalPrice, marketPrice float64) bool {
+	if !isFiniteNumber(theoreticalPrice) || !isFiniteNumber(marketPrice) || marketPrice <= 0 {
+		return false
+	}
+	return theoreticalPrice >= minimumTheoreticalPriceRial &&
+		theoreticalPrice >= marketPrice*minimumTheoreticalMarketRatio
+}
+
+func isFiniteNumber(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
 }

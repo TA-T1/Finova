@@ -27,14 +27,34 @@ func TestParseOptionListQuery(t *testing.T) {
 		check   func(t *testing.T, got OptionListQuery)
 	}{
 		{
-			name:   "defaults",
+			name:   "defaults are active only",
 			values: url.Values{},
 			check: func(t *testing.T, got OptionListQuery) {
-				if got.Page != 1 || got.PageSize != 50 || got.Order != "asc" {
-					t.Fatalf("defaults = page %d, pageSize %d, order %q", got.Page, got.PageSize, got.Order)
+				if got.Page != 1 || got.PageSize != 50 || got.Order != "asc" || !got.ActiveOnly {
+					t.Fatalf("defaults = page %d, pageSize %d, order %q, activeOnly %t", got.Page, got.PageSize, got.Order, got.ActiveOnly)
 				}
 			},
 		},
+		{
+			name:   "includeExpired true disables active filter",
+			values: url.Values{"includeExpired": {"true"}},
+			check: func(t *testing.T, got OptionListQuery) {
+				if got.ActiveOnly {
+					t.Fatal("ActiveOnly = true, want false")
+				}
+			},
+		},
+		{
+			name:   "includeExpired false keeps active filter",
+			values: url.Values{"includeExpired": {"false"}},
+			check: func(t *testing.T, got OptionListQuery) {
+				if !got.ActiveOnly {
+					t.Fatal("ActiveOnly = false, want true")
+				}
+			},
+		},
+		{name: "invalid includeExpired", values: url.Values{"includeExpired": {"yes"}}, wantErr: true},
+		{name: "empty includeExpired", values: url.Values{"includeExpired": {""}}, wantErr: true},
 		{
 			name:   "limit alias",
 			values: url.Values{"limit": {"25"}},
@@ -111,6 +131,9 @@ func TestMarketHandlersRejectInvalidQueries(t *testing.T) {
 		{path: "/api/v1/market/options?expiry=2026-13-40"},
 		{path: "/api/v1/market/options?page=0"},
 		{path: "/api/v1/market/options?pageSize=501"},
+		{path: "/api/v1/market/options?includeExpired=maybe"},
+		{path: "/api/v1/market/underlyings?kind=unknown"},
+		{path: "/api/v1/market/underlyings?kind="},
 		{path: "/api/v1/market/chain?underlying=AAA"},
 		{path: "/api/v1/market/chain?underlying=AAA&expiry=bad"},
 	}
@@ -174,6 +197,19 @@ func TestMarketOptionsDatabaseQueries(t *testing.T) {
 	}
 	if filtered.Items[0].ExpiryDate != today.Format("2006-01-02") {
 		t.Fatalf("expiryDate = %q", filtered.Items[0].ExpiryDate)
+	}
+	if filtered.Items[0].DaysToExpiry == nil || *filtered.Items[0].DaysToExpiry != 0 {
+		t.Fatalf("daysToExpiry = %v, want 0 (independent of stored metric)", filtered.Items[0].DaysToExpiry)
+	}
+	tomorrowRows, err := repo.ListMarketOptions(ctx, OptionListQuery{
+		UnderlyingSymbol: "AAA", Expiry: &tomorrow, ActiveOnly: true,
+		Today: today, Page: 1, PageSize: 50, Order: "asc",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tomorrowRows.Items) != 1 || tomorrowRows.Items[0].DaysToExpiry == nil || *tomorrowRows.Items[0].DaysToExpiry != 1 {
+		t.Fatalf("tomorrow daysToExpiry = %+v, want 1", tomorrowRows.Items)
 	}
 
 	pastEnd, err := repo.ListMarketOptions(ctx, OptionListQuery{Page: 99, PageSize: 1, Order: "asc"})
@@ -305,8 +341,17 @@ func TestMarketOptionsDatabaseQueries(t *testing.T) {
 		if err := json.Unmarshal(recorder.Body.Bytes(), &page); err != nil {
 			t.Fatal(err)
 		}
-		if recorder.Code != http.StatusOK || page.Count != 0 || page.Total != 5 || page.Items == nil {
+		if recorder.Code != http.StatusOK || page.Count != 0 || page.Total != 4 || page.Items == nil {
 			t.Fatalf("empty page status=%d body=%s", recorder.Code, recorder.Body.String())
+		}
+		recorder = httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/market/options?includeExpired=true&page=99", nil))
+		var withExpired MarketOptionsPage
+		if err := json.Unmarshal(recorder.Body.Bytes(), &withExpired); err != nil {
+			t.Fatal(err)
+		}
+		if recorder.Code != http.StatusOK || withExpired.Total != 5 {
+			t.Fatalf("includeExpired=true total=%d status=%d body=%s, want 5", withExpired.Total, recorder.Code, recorder.Body.String())
 		}
 		recorder = httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/market/options?underlying=BBB", nil))
@@ -472,7 +517,7 @@ func seedMarketTestData(t *testing.T, db *pgxpool.Pool) (marketTestIDs, time.Tim
 	if _, err := db.Exec(ctx, `INSERT INTO option_metrics
 		(contract_id, ts, underlying_price, days_to_expiry, risk_free_rate,
 		 market_price, price_source, moneyness, intrinsic_value, delta)
-		VALUES ($1, now(), 100, 0, 0.3, 11, 'last', 'ITM', 0, 0.6)`, ids[0]); err != nil {
+		VALUES ($1, now(), 100, 999, 0.3, 11, 'last', 'ITM', 0, 0.6)`, ids[0]); err != nil {
 		t.Fatal(err)
 	}
 	return idsResult, today, tomorrow
@@ -549,5 +594,18 @@ func assertPrevCloseColumn(t *testing.T, db *pgxpool.Pool, want bool) {
 	}
 	if exists != want {
 		t.Fatalf("prev_close exists=%t, want %t", exists, want)
+	}
+}
+
+func TestValidUnderlyingKinds(t *testing.T) {
+	for _, kind := range []string{"stock", "fund", "index", "other"} {
+		if !validUnderlyingKind(kind) {
+			t.Errorf("valid kind %q was rejected", kind)
+		}
+	}
+	for _, kind := range []string{"", "Stock", "equity", "stock;DROP TABLE"} {
+		if validUnderlyingKind(kind) {
+			t.Errorf("invalid kind %q was accepted", kind)
+		}
 	}
 }
