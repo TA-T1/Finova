@@ -12,7 +12,7 @@ export interface StrikeRule {
 export interface TemplateLeg {
 	type: LegType;
 	side: Side;
-	strike?: StrikeRule; // an underlying leg has none
+	strike?: StrikeRule | null; // null for an underlying leg
 	ratio: number;
 }
 

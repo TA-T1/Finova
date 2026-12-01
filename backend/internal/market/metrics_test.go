@@ -240,3 +240,49 @@ func TestMetricStatementMatchesColumns(t *testing.T) {
 		t.Errorf("statement is not an upsert:\n%s", upsertMetricsSQL)
 	}
 }
+
+func TestMeaningfulPriceGapBase(t *testing.T) {
+	tests := []struct {
+		name        string
+		theoretical float64
+		market      float64
+		want        bool
+	}{
+		{name: "normal price", theoretical: 100, market: 110, want: true},
+		{name: "one rial boundary", theoretical: 1, market: 100, want: true},
+		{name: "below one rial", theoretical: 0.99, market: 100, want: false},
+		{name: "below one percent of market", theoretical: 0.9, market: 100, want: false},
+		{name: "near zero", theoretical: 1e-250, market: 1e25, want: false},
+		{name: "zero", theoretical: 0, market: 100, want: false},
+		{name: "negative theoretical", theoretical: -1, market: 100, want: false},
+		{name: "market missing", theoretical: 100, market: 0, want: false},
+		{name: "non-finite theoretical", theoretical: math.Inf(1), market: 100, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := meaningfulPriceGapBase(tc.theoretical, tc.market); got != tc.want {
+				t.Fatalf("meaningfulPriceGapBase(%g, %g) = %t, want %t", tc.theoretical, tc.market, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestComputeMetricsSuppressesMeaninglessNearZeroPriceGap(t *testing.T) {
+	hv := 0.0001
+	input := MetricInput{
+		ContractID: 99,
+		Kind:       options.Call,
+		Strike:     1_000_000,
+		Expiry:     time.Date(2027, time.December, 23, 0, 0, 0, 0, time.UTC),
+		Spot:       1000,
+		Last:       100,
+		HV:         &hv,
+	}
+	metrics, err := computeMetrics(input, collectionTime, 0.30)
+	if err != nil {
+		t.Fatalf("computeMetrics: %v", err)
+	}
+	if metrics.PriceGap != nil || metrics.PriceGapPercent != nil {
+		t.Fatalf("near-zero denominator must null both gaps: priceGap=%v priceGapPercent=%v", metrics.PriceGap, metrics.PriceGapPercent)
+	}
+}

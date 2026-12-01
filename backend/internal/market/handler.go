@@ -48,7 +48,7 @@ func (h *Handler) marketStatus(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"marketOpen": MarketOpenAt(time.Now()),
-		"lastUpdate": lastUpdate,
+		"lastUpdate": toTehranTimestamp(lastUpdate),
 		"timezone":   tehranTimezone,
 	})
 }
@@ -64,6 +64,7 @@ func (h *Handler) collectOptions(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
 		return
 	}
+	res.TS = res.TS.In(tehranLocation)
 	c.JSON(http.StatusOK, res)
 }
 
@@ -120,7 +121,14 @@ func (h *Handler) listExpiries(c *gin.Context) {
 
 // listUnderlyings returns known underlyings, optionally filtered by ?kind=.
 func (h *Handler) listUnderlyings(c *gin.Context) {
-	rows, err := h.repo.ListUnderlyings(c.Request.Context(), c.Query("kind"))
+	kind := c.Query("kind")
+	if values, supplied := c.Request.URL.Query()["kind"]; supplied {
+		if len(values) != 1 || !validUnderlyingKind(kind) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid underlying kind"})
+			return
+		}
+	}
+	rows, err := h.repo.ListUnderlyings(c.Request.Context(), kind)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -182,4 +190,13 @@ func (h *Handler) symbolPage(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, page)
+}
+
+func validUnderlyingKind(kind string) bool {
+	switch kind {
+	case "stock", "fund", "index", "other":
+		return true
+	default:
+		return false
+	}
 }

@@ -128,6 +128,7 @@ func ParseOptionListQuery(values url.Values) (OptionListQuery, error) {
 	q := OptionListQuery{
 		UnderlyingSymbol: datasource.NormalizeText(values.Get("underlying")),
 		UnderlyingKind:   strings.TrimSpace(values.Get("underlyingKind")),
+		ActiveOnly:       true,
 		OptionType:       strings.TrimSpace(values.Get("type")),
 		Sort:             strings.TrimSpace(values.Get("sort")),
 		Order:            strings.ToLower(strings.TrimSpace(values.Get("order"))),
@@ -137,6 +138,12 @@ func ParseOptionListQuery(values url.Values) (OptionListQuery, error) {
 	if q.UnderlyingKind != "" && q.UnderlyingKind != "stock" && q.UnderlyingKind != "fund" &&
 		q.UnderlyingKind != "index" && q.UnderlyingKind != "other" {
 		return q, fmt.Errorf("underlyingKind must be stock, fund, index, or other")
+	}
+	if raw, supplied := values["includeExpired"]; supplied {
+		if len(raw) != 1 || (strings.TrimSpace(raw[0]) != "true" && strings.TrimSpace(raw[0]) != "false") {
+			return q, fmt.Errorf("includeExpired must be true or false")
+		}
+		q.ActiveOnly = strings.TrimSpace(raw[0]) != "true"
 	}
 	if q.OptionType != "" && q.OptionType != "call" && q.OptionType != "put" {
 		return q, fmt.Errorf("type must be call or put")
@@ -189,7 +196,7 @@ var optionSortColumns = map[string]string{
 	"optionType":        "c.option_type::text",
 	"strikePrice":       "c.strike_price",
 	"expiryDate":        "c.expiry_date",
-	"daysToExpiry":      "m.days_to_expiry",
+	"daysToExpiry":      "c.expiry_date",
 	"lastPrice":         "NULLIF(q.last_price, 0)",
 	"volume":            "q.volume",
 	"openInterest":      "q.open_interest",
@@ -213,7 +220,7 @@ const marketOptionSelect = `
 	       NULLIF(q.last_price, 0), NULLIF(q.close_price, 0),
 	       NULLIF(q.best_bid, 0), NULLIF(q.best_ask, 0),
 	       q.volume, q.open_interest, q.ts, q.value, NULLIF(q.prev_close, 0),
-	       m.underlying_price, m.days_to_expiry, m.moneyness, m.market_price,
+	       m.underlying_price, (c.expiry_date - $6::date), m.moneyness, m.market_price,
 	       m.price_source, m.intrinsic_value, m.time_value, m.break_even,
 	       m.break_even_percent, m.leverage, m.effective_leverage,
 	       m.implied_vol, m.historical_vol, m.greeks_vol, m.delta, m.gamma,
@@ -243,9 +250,10 @@ func (r *Repository) ListMarketOptions(ctx context.Context, q OptionListQuery) (
 	out.Page, out.PageSize = q.Page, q.PageSize
 	var expiry any
 	if q.Expiry != nil {
-		expiry = *q.Expiry
+		expiry = q.Expiry.Format("2006-01-02")
 	}
-	filterArgs := []any{q.UnderlyingSymbol, q.UnderlyingKind, q.OptionType, expiry, q.ActiveOnly, q.Today}
+	today := q.Today.Format("2006-01-02")
+	filterArgs := []any{q.UnderlyingSymbol, q.UnderlyingKind, q.OptionType, expiry, q.ActiveOnly, today}
 	const countSQL = `
 		SELECT count(*)
 		FROM option_contracts c
@@ -313,6 +321,8 @@ func scanMarketOption(rows interface{ Scan(...any) error }, item *MarketOption) 
 		return err
 	}
 	item.ExpiryDate = expiry.Format("2006-01-02")
+	item.QuoteTS = toTehranTimestamp(item.QuoteTS)
+	item.MetricsTS = toTehranTimestamp(item.MetricsTS)
 	return nil
 }
 
