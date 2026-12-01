@@ -37,6 +37,10 @@ class Quote:
     underlying_price: float | None = None
 
 
+# Arabic yeh / kaf -> Persian, the canonical spelling of the database (migration 000013).
+_PERSIAN_LETTERS = str.maketrans({"ي": "ی", "ك": "ک"})
+
+
 def _day(v) -> date:
     return v if isinstance(v, date) else date.fromisoformat(str(v)[:10])
 
@@ -162,8 +166,18 @@ def _rows_to_data(snapshots: Iterable[Mapping], daily: Iterable[Mapping]) -> Mar
     ]
     by_sym: dict[str, list[tuple[date, float, float]]] = defaultdict(list)
     for r in daily:
+        if _halted(r.get("volume")):
+            continue
         by_sym[r["symbol"]].append((_day(r["trade_date"]), _num(r["close"]), _num(r["final_price"])))
     return MarketData(quotes, by_sym)
+
+
+def _halted(volume) -> bool:
+    """A day with a known volume of zero: the symbol was closed and the price is
+    only carried forward. Such days are not trading days: nothing can be traded
+    on them, and their zero returns would push HV20 (so model premiums) towards
+    nothing. An unknown volume is not a halt."""
+    return volume not in (None, "") and float(volume) == 0
 
 
 def _read_csv_gz(path: Path):
@@ -176,14 +190,15 @@ def load_prices_csv(path: str | Path) -> dict[str, list[tuple[date, float, float
 
     A backtest should use these: the raw series that the database holds has one-day
     jumps at capital increases and dividends. Returns ``{symbol: [(date, last, final)]}``
-    from the ``adj_last`` and ``adj_final`` columns.
+    from the ``adj_last`` and ``adj_final`` columns. Symbols are returned with
+    Persian ``ی``/``ک`` (as the database stores them); the file uses Arabic ones.
     """
     out: dict[str, list[tuple[date, float, float]]] = defaultdict(list)
     with open(path, encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
             last, final = _num(r["adj_last"]), _num(r["adj_final"])
-            if last > 0 or final > 0:
-                out[r["symbol"]].append((_day(r["date"]), last or final, final or last))
+            if (last > 0 or final > 0) and not _halted(r.get("volume")):
+                out[r["symbol"].translate(_PERSIAN_LETTERS)].append((_day(r["date"]), last or final, final or last))
     return dict(out)
 
 
@@ -212,7 +227,8 @@ def load_db(url: str) -> MarketData:
         cur.execute("SELECT * FROM quote_snapshots")
         cols = [c.name for c in cur.description]
         snaps = [dict(zip(cols, row)) for row in cur.fetchall()]
-        cur.execute("""SELECT u.symbol, p.trade_date, p.close, p.final_price
+        cur.execute("""SELECT u.symbol, p.trade_date, p.close, p.final_price, p.volume
                        FROM underlying_daily_prices p JOIN underlyings u ON u.id = p.underlying_id""")
-        daily = [dict(symbol=s, trade_date=d, close=c, final_price=f) for s, d, c, f in cur.fetchall()]
+        daily = [dict(symbol=s, trade_date=d, close=c, final_price=f, volume=v)
+                 for s, d, c, f, v in cur.fetchall()]
     return _rows_to_data(snaps, daily)

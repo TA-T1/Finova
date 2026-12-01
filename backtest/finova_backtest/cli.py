@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import date, timedelta
 
 from . import data as data_mod
+from . import runs as runs_mod
 from .engine import Fees, Rule, completed_expiries, expiries_weekly, run_backtest, to_backtest_run
 from .templates import TEMPLATES
 
@@ -36,11 +38,54 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--from", dest="start", type=date.fromisoformat, help="weekly: first expiry date")
     r.add_argument("--to", dest="end", type=date.fromisoformat, help="weekly: last expiry date")
     r.add_argument("--out", help="write the result JSON here (default: print a summary)")
+
+    s = sub.add_parser("save-runs", help="run the fixed set (task 9) and store it in backtest_runs")
+    s.add_argument("--db", default=os.environ.get("DATABASE_URL"),
+                   help="PostgreSQL URL to write to, and to read from unless --data-dir (default: DATABASE_URL)")
+    s.add_argument("--data-dir", help="read the market data from a demo dataset directory instead")
+    s.add_argument("--prices-csv", help="adjusted underlying prices to use instead of the stored ones")
+    s.add_argument("--underlyings", nargs="+", default=list(runs_mod.MAIN_UNDERLYINGS))
+    s.add_argument("--templates", nargs="+", choices=sorted(TEMPLATES), default=list(TEMPLATES))
+    s.add_argument("--entry-days", type=int, default=runs_mod.ENTRY_DAYS)
+    s.add_argument("--expiries", choices=["weekly", "observed"], default="weekly")
+    s.add_argument("--dry-run", action="store_true", help="compute and print, write nothing")
     return p
+
+
+def _save_runs(args) -> int:
+    if not args.data_dir and not args.db:
+        print("give --db (or DATABASE_URL) or --data-dir", file=sys.stderr)
+        return 2
+    if not args.dry_run and not args.db:
+        print("--db (or DATABASE_URL) is required to write; add --dry-run to only look", file=sys.stderr)
+        return 2
+    if args.data_dir:
+        market = data_mod.load_dir(args.data_dir, args.prices_csv)
+    else:
+        market = data_mod.load_db(args.db)
+        if args.prices_csv:
+            market = market.with_daily(data_mod.load_prices_csv(args.prices_csv))
+    rows, notes = runs_mod.build_runs(market, args.underlyings, args.templates, args.expiries, args.entry_days)
+    for note in notes:
+        print(note, file=sys.stderr)
+    if not rows:
+        print("nothing to store", file=sys.stderr)
+        return 3
+    print(runs_mod.summary_table(rows))
+    if args.dry_run:
+        print(f"dry run: {len(rows)} runs not written")
+        return 0
+    import psycopg
+
+    with psycopg.connect(args.db) as conn:
+        print(f"wrote {runs_mod.save_runs(conn, rows)} runs to backtest_runs")
+    return 0
 
 
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
+    if args.cmd == "save-runs":
+        return _save_runs(args)
     if args.cmd == "templates":
         for t in TEMPLATES.values():
             legs = ", ".join(f"{l.side} {l.type}" + (f" {l.strike.rule}{l.strike.steps or ''}" if l.strike else "") for l in t.legs)

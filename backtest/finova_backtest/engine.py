@@ -56,6 +56,11 @@ class Rule:
     stop_pct: float | None = None  # close when pnl <= -stop_pct * capital_at_risk
     fill: str = "last"  # "last" | "mid" | "cross"
     allocation: float = 0.05  # fraction of the starting equity risked per trade
+    # What the allocation buys in the equity curve. "risk": the maximum loss. "outlay":
+    # the larger of the maximum loss and the cash paid to open. They differ only when a
+    # strategy holds shares: a protective put can risk a tiny fraction of what the shares
+    # cost, and sizing on that risk assumes unlimited borrowed money.
+    sizing: str = "risk"
     contract_size: int = 1000
     rate: float = DEFAULT_RATE
     allow_model: bool = True
@@ -77,6 +82,8 @@ class Rule:
             raise ValueError("fill must be 'last', 'mid' or 'cross'")
         if not (0 < self.allocation <= 1):
             raise ValueError("allocation must be in (0, 1]")
+        if self.sizing not in ("risk", "outlay"):
+            raise ValueError("sizing must be 'risk' or 'outlay'")
         if self.quantity < 1:
             raise ValueError("quantity must be >= 1")
 
@@ -258,7 +265,7 @@ def run_backtest(data: MarketData, underlying: str, rule: Rule, expiries: Sequen
         else:
             trades.append(out)
     trades.sort(key=lambda t: (t.exit_date, t.expiry))
-    curve = _equity_curve(trades, rule.allocation)
+    curve = _equity_curve(trades, rule.allocation, rule.sizing)
     return Result(underlying, rule, trades, skipped, summarize(trades, skipped, curve), curve)
 
 
@@ -416,13 +423,14 @@ def _find_exit(data, rule, u, exp, entry, legs, capital):
 
 # --- metrics --------------------------------------------------------------------------
 
-def _equity_curve(trades: Sequence[Trade], allocation: float) -> list[dict]:
+def _equity_curve(trades: Sequence[Trade], allocation: float, sizing: str = "risk") -> list[dict]:
     if not trades:
         return []
     eq = 1.0
     curve = [{"date": trades[0].entry_date.isoformat(), "equity": 1.0}]
     for t in trades:
-        eq = max(eq + allocation * max(t.return_on_risk, -1.0), 0.0)  # an empty account stays empty
+        ret = t.return_on_risk if sizing == "risk" else t.pnl / max(t.capital_at_risk, t.net_premium)
+        eq = max(eq + allocation * max(ret, -1.0), 0.0)  # an empty account stays empty
         curve.append({"date": t.exit_date.isoformat(), "equity": eq})
     return curve
 
