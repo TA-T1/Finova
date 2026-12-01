@@ -31,7 +31,7 @@ export default function RefreshIndicator({ updatedAt, isFetching, onRefresh, int
 		};
 	}, []);
 
-	const remaining = updatedAt ? Math.max(0, Math.ceil((updatedAt + intervalMs - now) / 1000)) : null;
+	const remaining = intervalMs > 0 && updatedAt ? Math.max(0, Math.ceil((updatedAt + intervalMs - now) / 1000)) : null;
 
 	return (
 		<div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600", className)}>
@@ -44,6 +44,8 @@ export default function RefreshIndicator({ updatedAt, isFetching, onRefresh, int
 			<span className="text-xs text-neutral-400" aria-live="off">
 				{hidden
 					? "بروزرسانی خودکار متوقف است (تب پنهان)"
+					: intervalMs <= 0
+						? "بروزرسانی خودکار خارج از ساعات بازار متوقف است"
 					: remaining !== null && !isFetching
 						? `بروزرسانی بعدی تا ${formatInt(remaining)} ثانیه`
 						: ""}
