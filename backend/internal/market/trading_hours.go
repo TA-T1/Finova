@@ -34,3 +34,13 @@ func MarketOpenAt(t time.Time) bool {
 	close := time.Date(local.Year(), local.Month(), local.Day(), 12, 30, 0, 0, tehranLocation)
 	return !local.Before(open) && local.Before(close)
 }
+
+// toTehranTimestamp converts an API timestamp's representation without
+// changing the represented instant. A nil timestamp stays nil.
+func toTehranTimestamp(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	converted := value.In(tehranLocation)
+	return &converted
+}

@@ -71,6 +71,9 @@ func (h *Handler) list(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	if items == nil {
+		items = []Summary{}
+	}
 	c.JSON(http.StatusOK, ListResponse{Count: len(items), Items: items})
 }
 

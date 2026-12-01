@@ -1,6 +1,6 @@
 # API contract (v1)
 
-Status: **draft for sign-off** by backend, frontend and data. It lists the final
+Status: **signed off (B3)** by backend, frontend and data. It lists the final
 shape of every endpoint the frontend uses. Where it differs from the table in
 [api.md](api.md), this file wins. Calculated fields come from
 [calculation-layer.md](calculation-layer.md).
@@ -44,6 +44,7 @@ a decision.
 ### 1.2 `GET /market/underlyings` — exists
 
 Query: `kind` = `stock | fund | index | other` (optional).
+An omitted `kind` leaves the list unfiltered. An explicitly supplied unknown or empty value is `400` (`{"error":"invalid underlying kind"}`). An empty result is `{ "count": 0, "items": [] }`, never `items: null`.
 
 ```json
 {
@@ -92,7 +93,7 @@ ascending.
 ```
 
 Without `underlying`, `underlyingSymbol` is `null` and the items cover the whole
-market. `404` for an unknown `underlying`.
+market. An empty result has `items: []`. `404` for an unknown `underlying`.
 
 ### 1.5 `GET /market/options` — done
 
@@ -108,6 +109,7 @@ The watch-list table: every contract with its latest quote and calculated fields
 | `order` | `asc` (default) or `desc` |
 | `page` | 1-based, default `1` |
 | `pageSize` | default `50`, maximum `500` |
+| `includeExpired` | optional boolean; default `false` |
 
 Sortable fields: `symbol`, `underlyingSymbol`, `optionType`, `strikePrice`,
 `expiryDate`, `daysToExpiry`, `lastPrice`, `volume`, `openInterest`,
@@ -116,8 +118,15 @@ Sortable fields: `symbol`, `underlyingSymbol`, `optionType`, `strikePrice`,
 `moneyness`, `breakEven`. `null` values sort last in both directions. An unknown
 `sort` is `400`.
 
-`limit` is a deprecated alias for `pageSize`; when both are supplied,
-`pageSize` takes precedence.
+By default only contracts whose expiry date is on or after the current
+Asia/Tehran calendar date are returned. `includeExpired=true` includes expired
+contracts; `includeExpired=false` keeps the default active-only filter. Invalid
+values are `400`. `daysToExpiry` is always calculated from `expiryDate` and the
+current Tehran date, independently of when option metrics were last collected.
+An empty result keeps the collection shape: `{ "count": 0, "items": [] }`.
+
+`limit` is a deprecated backward-compatible alias for `pageSize`; when both are
+supplied, `pageSize` takes precedence. This alias remains supported as signed off.
 
 ```json
 {
@@ -127,7 +136,7 @@ Sortable fields: `symbol`, `underlyingSymbol`, `optionType`, `strikePrice`,
 ```
 
 `count` is the number of items on this page (it was the only count before). An
-`expiry` or `page` with no rows gives an empty `items`, not `404`.
+`expiry` or `page` with no rows gives an empty `items: []`, not `404`.
 
 Item:
 
@@ -176,6 +185,14 @@ contract has no usable price.
 | `priceGap`, `priceGapPercent` | number | `marketPrice - theoreticalPrice`, and that in percent |
 | `metricsTs` | timestamp | when they were calculated |
 
+All API timestamp fields (including `quoteTs`, `metricsTs`, `lastUpdate`,
+collection `ts`, and backtest `createdAt`) are serialized in `Asia/Tehran` while
+preserving the instant in time. Null timestamps remain `null`.
+
+`priceGap` and `priceGapPercent` are both `null` when the theoretical price is
+below 1 Rial or below 1% of the market price; this prevents economically
+meaningless ratios for near-zero theoretical prices.
+
 ### 1.6 `GET /market/chain` — done
 
 One expiry's strikes, call and put side by side. Query: `underlying` (required),
@@ -220,8 +237,11 @@ The response gains `metrics` (rows of calculated metrics stored):
   `prevClose: null`.
 - `/market/options` adds the `bestBid`, `value`, `moneyness`, and `breakEven`
   sort keys.
-- `/market/options` accepts deprecated `limit` as an alias for `pageSize`;
-  `pageSize` wins if both are provided.
+- `/market/options` accepts deprecated `limit` as a backward-compatible alias for `pageSize`;
+  `pageSize` wins if both are provided. This is the signed-off contract behavior.
+- `/market/options` excludes expired contracts by default. `includeExpired=true`
+  opts in to expired contracts; `daysToExpiry` is calculated from the contract expiry
+  and the current Tehran date, not from stored metrics.
 - CORS origins are configured with `CORS_ALLOWED_ORIGINS`, a comma-separated
   list. The default allows `http://localhost:3000` and `http://localhost:5173`.
 
@@ -249,9 +269,11 @@ or, for the shares behind a covered call or protective put:
 - Exactly one of `contractId` and `underlyingId`. `side` is `buy` or `sell`.
 - `quantity` is a number of **contracts** for an option leg and a number of
   **shares** for an underlying leg. It must be at least 1.
-- `price` is optional, per share, integer Rials. When it is missing the server
-  uses the contract's current `marketPrice` (the underlying's last price for an
-  underlying leg); it is always filled in the response, and always stored.
+- `price` is optional, per share, in Rials. When omitted for an option, the
+  server uses the latest `option_metrics_latest.market_price`, rounded to whole
+  Rials. For an underlying it uses the most recent valid quote `last_price`, then
+  quote `close_price`, then the latest daily-price `close`. The resolved price is
+  always filled in the response. An explicit zero is preserved.
 - All option legs of one strategy must have the same underlying and expiry (`422`).
 
 Response leg: the request fields (with `price` filled in) plus
@@ -276,14 +298,20 @@ Returned by 2.3, 2.4 and 2.5.
 
 - `netPremium`: sum over legs of `±price × quantity × contractSize` (a share leg
   uses `quantity` alone), in Rials. Positive: you pay (debit). Negative: you receive (credit).
-- `maxProfit`, `maxLoss`: over every underlying price from 0 upwards, in Rials.
-  `maxLoss` is a positive amount at risk. Either is `null` when unbounded.
-- `breakEvens`: underlying prices where the payoff at expiry is 0, ascending.
+- `maxProfit`, `maxLoss`: over every underlying price from 0 upwards, rounded to
+  whole Rials. `maxLoss` is a positive amount at risk. Either is `null` when
+  unbounded; this is determined from the right-hand payoff slope, not an arbitrary
+  far-away test price.
+- `breakEvens`: all piecewise-linear zero crossings of the payoff at expiry,
+  ascending and rounded to two decimal places. A flat zero-payoff interval
+  contributes its finite endpoints.
 - `payoff`: profit or loss at expiry, ascending in `underlyingPrice`: 41 evenly
-  spaced points from 50% to 150% of the current underlying price, plus every leg strike.
+  spaced points from 50% to 150% of the current underlying price, plus every
+  distinct option strike. Both prices and PnL are rounded to whole Rials.
 - `greeks`: position Greeks, summed over legs as `±quantity × contractSize × greek`
   (an underlying leg contributes delta `±quantity`). `null` if any option leg has
-  no Greeks.
+  any missing Greek; underlying-only strategies return a Greeks object with share
+  delta and zero for other components.
 
 ### 2.3 `GET /strategies/templates` — new
 
@@ -304,7 +332,7 @@ The strategy templates. Public.
 ```
 
 `outlook` is `bullish`, `bearish`, `neutral` or `volatile`. `type` is `call`,
-`put` or `underlying` (an underlying leg has no `strike`). Strike rules act on the
+`put` or `underlying` (an underlying leg explicitly returns `"strike": null`). Strike rules act on the
 strikes listed for the chosen expiry, not on percentages:
 
 | Rule | Meaning |
@@ -315,19 +343,19 @@ strikes listed for the chosen expiry, not on percentages:
 
 `ratio` scales the leg against the `quantity` of the build request.
 
-Draft list (see section 5, item 3):
+The signed-off nine-template list:
 
-| `id` | Legs |
-|---|---|
-| `long-call` | buy call ATM |
-| `long-put` | buy put ATM |
-| `covered-call` | buy underlying; sell call OTM 1 |
-| `protective-put` | buy underlying; buy put ATM |
-| `collar` | buy underlying; buy put OTM 1; sell call OTM 1 |
-| `bull-call-spread` | buy call ATM; sell call OTM 1 |
-| `bear-put-spread` | buy put ATM; sell put OTM 1 |
-| `long-straddle` | buy call ATM; buy put ATM |
-| `long-strangle` | buy call OTM 1; buy put OTM 1 |
+| `id` | `name` | `nameFa` | `outlook` | Legs |
+|---|---|---|---|---|
+| `long-call` | Long call | خرید کال | bullish | buy call ATM |
+| `long-put` | Long put | خرید پوت | bearish | buy put ATM |
+| `covered-call` | Covered call | کاورد کال | neutral | buy underlying; sell call OTM 1 |
+| `protective-put` | Protective put | پوت محافظ | bullish | buy underlying; buy put ATM |
+| `collar` | Collar | کولار | neutral | buy underlying; buy put OTM 1; sell call OTM 1 |
+| `bull-call-spread` | Bull call spread | بول کال اسپرد | bullish | buy call ATM; sell call OTM 1 |
+| `bear-put-spread` | Bear put spread | بیر پوت اسپرد | bearish | buy put ATM; sell put OTM 1 |
+| `long-straddle` | Long straddle | استرادل | volatile | buy call ATM; buy put ATM |
+| `long-strangle` | Long strangle | استرانگل | volatile | buy call OTM 1; buy put OTM 1 |
 
 ### 2.4 Build and analyze — new
 
@@ -339,8 +367,11 @@ Draft list (see section 5, item 3):
 
 `quantity` is contracts per leg unit (default 1). An underlying leg gets
 `ratio × quantity × contractSize` shares. Response: `{ "templateId", "name", "legs": [leg], "analysis": {…} }`.
-`404` for an unknown template or underlying; `422` when a strike rule has no
-listed strike, or a leg has no price.
+`400` for malformed JSON, an expiry not exactly `YYYY-MM-DD`, or a quantity below 1;
+quantity defaults to 1. `404` for an unknown template, underlying, or an expiry with
+no active option contracts. `422` when a strike rule has no listed strike, the
+required option type is not listed at that strike, a required price is unavailable,
+or the resolved legs cannot form a consistent underlying/expiry strategy.
 
 `POST /strategies/analyze` analyses legs the user assembled. Nothing is saved.
 
@@ -348,8 +379,13 @@ listed strike, or a leg has no price.
 { "legs": [ { "contractId": 101, "side": "buy", "quantity": 1 }, { "contractId": 102, "side": "sell", "quantity": 1 } ] }
 ```
 
-Response: `{ "legs": [leg], "analysis": {…} }`. `400` for malformed legs,
-`404` for an unknown contract, `422` for mixed expiries or underlyings.
+Response: `{ "legs": [leg], "analysis": {…} }`. `400` for malformed JSON, missing or
+empty legs, both/neither ID, invalid side, quantity below 1, or a negative supplied
+price. A supplied `price: 0` is valid. `404` for an unknown contract or underlying.
+`422` for mixed option underlyings, mixed option expiries, an underlying leg that
+does not match the option underlying, or a missing current price. Successful
+responses always include a resolved `price`; underlying `strikePrice`, `expiryDate`
+and `contractSize` are explicit `null` values.
 
 ### 2.5 Saved strategies — new, needs auth
 
@@ -445,7 +481,8 @@ Units: `winRate` is a fraction from 0 to 1; `totalReturn` is a fraction (`0.42` 
 
 A backtest here is a backtest of a signal model. There is no backtest of a
 strategy template: the database has no history of option prices to run one on.
-There is no `POST /backtests`; runs come from the pipeline. `404` for an unknown id.
+There is no `POST /backtests`; runs come from the pipeline. `404` for an unknown id. An empty list returns `items: []`; a detail with no
+trade records returns `trades: []`, `skipped: []` and `equityCurve: []`.
 
 ---
 
@@ -456,13 +493,13 @@ sources.
 
 ## 5. Needs a decision
 
-1. **Strategy templates (2.3), data team.** Names, legs and strike rules above are a
-   draft, written without the data team. They need to confirm the list, the Persian
-   names, and that "n strikes out of the money" is how strikes should be picked.
-2. **Backtests (3), data team.** Read-only; the `equity_curve` shape and the units of
+The nine strategy templates, ordering, Persian names, legs and strike-selection rules
+in section 2.3 were signed off in B3 and are implemented as written.
+
+1. **Backtests (3), data team.** Read-only; the `equity_curve` shape and the units of
    `winRate`, `totalReturn` and `maxDrawdown` above must match what the pipeline writes.
-3. **Auth.** Strategy endpoints need a token (Conventions). The frontend currently
+2. **Auth.** Strategy endpoints need a token (Conventions). The frontend currently
    calls `http://1.2.3.4:8000` with `/v1/auth/login`; the backend serves
    `/api/v1` on port 8080 (`APP_PORT`). The base URL and path need to be aligned.
-4. **Calculation defaults** (see calculation-layer.md): risk-free rate 0.30, and the
+3. **Calculation defaults** (see calculation-layer.md): risk-free rate 0.30, and the
    option price priority last, then mid, then close.

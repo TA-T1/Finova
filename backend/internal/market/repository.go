@@ -159,7 +159,7 @@ func (r *Repository) LastMarketUpdate(ctx context.Context) (*time.Time, error) {
 	if err := r.db.QueryRow(ctx, q).Scan(&latest); err != nil {
 		return nil, err
 	}
-	return latest, nil
+	return toTehranTimestamp(latest), nil
 }
 
 // UpsertDailyPrice writes one end-of-day record for an underlying.
@@ -205,7 +205,7 @@ func (r *Repository) ListUnderlyings(ctx context.Context, kind string) ([]Underl
 	}
 	defer rows.Close()
 
-	var out []Underlying
+	out := make([]Underlying, 0)
 	for rows.Next() {
 		var u Underlying
 		if err := rows.Scan(&u.ID, &u.Symbol, &u.Name, &u.ISIN, &u.InsCode, &u.Kind); err != nil {
