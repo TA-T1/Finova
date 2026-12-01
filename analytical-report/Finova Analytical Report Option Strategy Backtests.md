@@ -91,13 +91,13 @@ Baseline: enter 30 days before expiry, hold to expiry, options priced at HV20. 2
 - **Fees are small for option-only strategies** (a median of 0.1% to 3% of the amount at risk) and large for strategies with shares (collar 27%, protective put 53%), because of the 0.4% and 0.9% share fees against a small amount at risk.
 - **Skipped share is highest (24%) for collar, bear put spread and long strangle.** They need a strike further out of the money, and such a leg is more often missing from the strike grid or priced below the minimum premium.
 
-&#91;image: Win rate, median and mean return on risk by strategy\]
+![Win rate, median and mean return on risk by strategy](figures/results_by_template.png)
 
 ## 5. Results by underlying and by year
 
 **By underlying.** The chart below shows the mean return on risk for every underlying and strategy. Pooled over all nine strategies, the mean return on risk per underlying runs from 23% (خساپا) and 29% (خودرو) at the bottom to 62% (فملی and دزاگرس) and 71% (فزر) at the top. The differences between underlyings are smaller than the differences between strategies, and they are not a safe way to choose an underlying: weekly trades on one underlying overlap heavily, and three years is a single market cycle. The order of the strategies is much more stable: it is close to the same on every underlying (average rank correlation 0.84 with the overall order). Long strangle, protective put and long straddle are in the top five on all 24 underlyings, and bull call spread and covered call are in the bottom four on 23 of 24.
 
-&#91;image: Mean return on risk by underlying and strategy\]
+![Mean return on risk by underlying and strategy](figures/heatmap_template_underlying.png)
 
 **By year (mean return on risk, baseline).**
 
@@ -123,7 +123,7 @@ The direction of each strategy follows the market. Call-side and share strategie
 
 HV20 is on average a fair forecast of the next 20 days' volatility (ratio about 1.0). So the baseline gains of buying options do **not** come from the model underestimating future volatility. They come from the drift of the underlying: the mean 20-day log return is +4.1%, about 49% a year, while the model assumes 30% (the 30% yearly rate), and from the model price being too low for what the market charges (next section).
 
-&#91;image: Volatility over the next 20 days against HV20 at entry, and the 20-day return\]
+![Volatility over the next 20 days against HV20 at entry, and the 20-day return](figures/realised_vs_model.png)
 
 ## 6. Is the model price realistic?
 
@@ -144,7 +144,7 @@ The backtest prices every option with Black-Scholes at HV20. The 82 days of real
 | put | 105% to 115% | 124 | 1.43 | 1.83 |
 | put | above 115% (deep in the money) | 139 | 1.12 | 2.90 |
 
-&#91;image: Real traded price against the Black-Scholes price, and implied volatility against HV20\]
+![Real traded price against the Black-Scholes price, and implied volatility against HV20](figures/market_vs_model.png)
 
 **Three readings**
 
@@ -178,7 +178,7 @@ Each cell shows **win rate / mean return on risk**. The first column is the base
 - **A 50% target and stop raises the win rate** (long put 37% to 46%, long straddle 58% to 63%) **but cuts the mean** (long call 56% to 3%, protective put 100% to -30%), because it cuts the few large winners. The exit rule is checked at each daily close using model prices, which is a rough approximation of real intraday trading.
 - **The bull call spread is insensitive to price level** (3%, 0%, 0%), because buying and selling options at similar prices cancels most of the level. The bear put spread is not: 23%, -1%, -18%.
 
-&#91;image: Win rate and mean return on risk under six rule and price scenarios\]
+![Win rate and mean return on risk under six rule and price scenarios](figures/sensitivity.png)
 
 ## 8. Link to the features task: HV rank and trend at entry
 
@@ -201,7 +201,7 @@ The features table gives, for every symbol and day, values known at the close of
 - **A low HV rank before entry goes with better results** for every strategy that buys options, and the long volatility strategies gain the most (long strangle +198% against +103%). It matches the idea that quiet periods are followed by larger moves and that options bought when volatility is low are cheap.
 - **The effect is exaggerated by the pricing.** In the backtest the option price is HV20 itself, so a low HV rank means a cheap model option by construction. The real market prices at about twice HV20, so the filter has to be tested again on real prices before it is used as a rule.
 
-&#91;image: Mean return on risk by HV rank group at entry\]
+![Mean return on risk by HV rank group at entry](figures/by_hv_rank.png)
 
 **Trend at entry (20-day return above or below zero), directional strategies**
 
@@ -225,7 +225,7 @@ Trades opened after a rising month do better for bullish strategies and worse fo
 7. **One market cycle.** Three years of a rising market, with a changing price band and a regime of rising volatility. There is no out-of-sample test, and the 95% intervals only describe sampling noise inside this period.
 8. **Return measures.** Return on risk is unstable when the amount at risk is small (protective put reached +8,269 times on one trade). The engine's `total_return` and `max_drawdown` come from adding overlapping trades without compounding and should not be read as one account's balance. The report therefore uses the median and a limited mean.
 9. **Data quality.** The same stock exists under two spellings in the option data; six underlyings with short history were not used; the underlying prices are back-adjusted with information about later events, which does not change ratios and returns but does change price levels.
-10. **Task 9 results were not in the repository.** The runs here were made with the task 8 engine on the task 7 dataset, with the settings written in the Method section. They can be replaced by the stored `backtest_runs` rows once task 9 is merged.
+10. **Relation to task 9.** Task 9 (stored `backtest_runs`) is now on main: 54 runs (9 templates × 6 underlyings), entry 30 days before expiry, synthetic weekly expiries, every price a model price. This report runs the same task 8 engine itself, on 24 underlyings and 6 scenarios, and agrees in direction with the stored runs (for example, اهرم has 137 trades in task 9 against 140 here; the long straddle wins 53% against 51%). The small differences come from task 9's changes to the engine: halted days are no longer trading days, and share strategies are sized by cash outlay (`outlay`) instead of capital at risk. Task 9 reaches the same caution as this report: the prices are model prices, `total_return` is unreliable for option-buying strategies (long strangle above 2,000% for اهرم), and the median is the safer figure.
 
 **Reproduce.** The folder `analytical-report/` of the repository contains the scripts and every table behind the numbers: `run_backtests.py` (all strategies on all underlyings and six pricing and rule scenarios, about a minute), `analyze.py` (tables and charts), `make_tables.py` (text tables) and the CSV files in `outputs/`. All inputs are in the repository on `main`: the engine `backtest/` (task 8), the demo dataset `backend/testdata/demo/` (task 7), the adjusted price file `data-pipeline/output/underlyings_daily.csv` and the feature table `EDA/outputs/features/features.parquet` (features task). The folder was rerun from a clean clone of `main` and gave identical tables.
 

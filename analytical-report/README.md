@@ -27,4 +27,4 @@ python scripts/make_tables.py > outputs/report_tables.md
 Notes
 - Every trade is priced with Black-Scholes at HV20 (no real option price exists for a past expiry yet), so the results compare strategies; they are not profit figures.
 - Arabic and Persian letters are unified before joining option and price data (`scripts/common.py`, function `fa`).
-- Task 9 (stored backtest runs) is not used here; these runs come straight from the engine.
+- Task 9 (stored `backtest_runs`, 54 runs on 6 underlyings) is on main. This report runs the same engine itself on 24 underlyings and 6 scenarios; the results agree in direction (see section 10 of the report). Differences come from task 9's engine changes (halted days removed, `outlay` sizing).
