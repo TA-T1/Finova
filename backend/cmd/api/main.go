@@ -11,6 +11,7 @@ import (
 	"Finova/internal/datasource/tsetmc"
 	"Finova/internal/httpapi"
 	"Finova/internal/market"
+	"Finova/internal/marketdays"
 	"Finova/internal/strategy"
 )
 
@@ -44,13 +45,14 @@ func main() {
 	marketH := market.NewHandler(collector, repo)
 	backtestH := backtest.NewHandler(backtest.NewRepository(db))
 	strategyH := strategy.NewHandler(strategy.NewRepository(db))
+	marketDaysH := marketdays.NewHandler(marketdays.NewRepository(db))
 
 	// Optional background scheduler, enabled by COLLECT_INTERVAL.
 	if cfg.CollectInterval > 0 {
 		go collector.Run(ctx, cfg.CollectInterval)
 	}
 
-	r := httpapi.NewRouter(db, marketH, cfg.CORSAllowedOrigins, backtestH, strategyH)
+	r := httpapi.NewRouter(db, marketH, cfg.CORSAllowedOrigins, backtestH, strategyH, marketDaysH)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		slog.Error("server", "err", err)
 	}

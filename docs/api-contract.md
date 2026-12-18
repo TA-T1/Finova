@@ -486,12 +486,116 @@ trade records returns `trades: []`, `skipped: []` and `equityCurve: []`.
 
 ---
 
-## 4. Not in this contract
+## 4. Market days
+
+Market-day data is calculated and clustered offline, then read from PostgreSQL
+by the Go API. All endpoints are under `/api/v1/market-days`. `underlying`
+accepts either Arabic or Persian forms of `ی`/`ک`; dates are Gregorian
+`YYYY-MM-DD`. Nullable values are returned as `null`, never omitted.
+
+The standardized feature names are `daily_return`, `abs_return`,
+`intraday_range`, `gap`, `close_location`, `relative_volume` and `spread_pct`.
+Feature values in the similar-day response are standardized z-scores.
+
+### 4.1 `GET /market-days/clusters` — new
+
+Returns the current clustering run and its cluster profiles. `run` is `null`
+and `clusters` is `[]` until a current run has been written.
+
+```json
+{
+  "run": {
+    "id": 2, "createdAt": "2026-11-24T09:00:00Z", "algorithm": "kmeans", "k": 4,
+    "features": ["daily_return", "intraday_range"],
+    "params": {"seed": 42}, "quality": {"silhouette": 0.41, "stabilityARI": 0.88}
+  },
+  "clusters": [
+    {
+      "id": 0, "label": "Calm", "labelFa": "آرام",
+      "description": "Low range and low relative volume.",
+      "centroid": {"daily_return": 0.01},
+      "stats": {"share": 0.28, "medianRange": 0.012},
+      "exampleDays": [{"underlying": "خودرو", "date": "2026-11-23"}]
+    }
+  ]
+}
+```
+
+### 4.2 `GET /market-days/timeline` — new
+
+Required query: `underlying`. Optional inclusive `from` and `to` dates. Returns
+`{ "count", "items" }`; each item has the underlying, date, OHLC, raw features,
+`spreadSource`, `queueSide`, both standardized feature maps, `clusterId`,
+labels, cluster profile data and `isActive`. Dates without a feature row are
+not returned. An unknown underlying is `404`; an invalid range is `400`.
+
+```json
+{
+  "count": 1,
+  "items": [{
+    "underlying": "خودرو", "date": "2026-11-23",
+    "open": 1200, "high": 1250, "low": 1180, "close": 1230,
+    "dailyReturn": 0.025, "absReturn": 0.025, "intradayRange": 0.058,
+    "gap": 0.01, "closeLocation": 0.71, "relativeVolume": 0.32,
+    "spreadPct": 0.004, "spreadSource": "proxy", "queueSide": null,
+    "standardizedPerStock": {"daily_return": 0.4},
+    "standardizedGlobal": {"daily_return": 0.2},
+    "clusterId": 0, "label": "Calm", "labelFa": "آرام",
+    "description": "Low range and low relative volume.",
+    "clusterStats": {"share": 0.28},
+    "clusterCentroid": {"daily_return": 0.01},
+    "isActive": true
+  }]
+}
+```
+
+### 4.3 `GET /market-days/similar` — new
+
+Required query: `underlying` and `date`. Optional:
+
+- `mode=nearest|cluster` (default `nearest`): `cluster` restricts results to
+  the reference day's cluster; both modes order results by Euclidean distance
+  on the selected standardized features.
+- `features=a,b,c` (default: all standardized feature names above). Unknown
+  feature names are `400`.
+- `scope=stock|all` (default `stock`): `stock` uses per-stock z-scores and
+  `all` uses global z-scores.
+- `k` (default `20`, range `1`–`500`).
+
+Returns `{ "count", "items" }`; each item contains `underlying`, `date`,
+`distance`, nullable `label` and the selected standardized `featureValues`.
+The reference day is excluded. Inactive reference days and days missing one of
+the selected standardized values return `422`. An unknown underlying or a
+reference date without features returns `404`.
+
+```json
+{
+  "count": 1,
+  "items": [{
+    "underlying": "خودرو", "date": "2026-11-20", "distance": 0.42,
+    "label": "Calm", "featureValues": {"daily_return": 0.2, "gap": -0.1}
+  }]
+}
+```
+
+### 4.4 `GET /market-days/days` — new
+
+Required query: `underlying` and `label`; `label` may match the English or
+Persian cluster label. Optional inclusive `from` and `to` dates. Returns
+`{ "count", "items" }` with the same day shape as the timeline. Unknown
+underlyings return `404`; invalid dates or ranges return `400`.
+
+All errors use `{ "error": "message" }`. Missing required query values,
+unknown modes/scopes/features and invalid `k` values return `400`.
+
+---
+
+## 5. Not in this contract
 
 Auth (`/auth/*`), the portfolio (`portfolio_trades`) and the `tse` / `optionbaaz`
 sources.
 
-## 5. Needs a decision
+## 6. Needs a decision
 
 The nine strategy templates, ordering, Persian names, legs and strike-selection rules
 in section 2.3 were signed off in B3 and are implemented as written.
